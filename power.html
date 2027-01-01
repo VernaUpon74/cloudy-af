@@ -3,30 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <title>Power Curve</title>
-    <style>
-        table {
-            padding: 12px;
-            width: 220px;
-        }
-        td {
-            padding: 0;
-            padding-bottom: 4px;
-        }
-
-    </style>
-
 </head>
 
 <body>
 <div class="window">
 
-    <header class="toolbar toolbar-header">
-        <h1 class="title" id="Product" data-lang="">Power Curve</h1>
-    </header>
-
     <div class="window-content">
-        <div style="display: flex; width: 100%">
-            <div>
+        <div class="editor-split">
+            <div class="editor-table-pane">
                 <table>
                     <tr>
                         <td colspan="3" data-lang="PowerCurveEditor.NameLabel">Power Curve Name:</td>
@@ -157,8 +141,8 @@
                     </tr>
                 </table>
             </div>
-            <div >
-                <div id="container" style="padding-top: 20px; height: 390px; width: 320px"></div>
+            <div class="editor-chart-pane">
+                <div id="container" class="editor-chart-container"></div>
             </div>
 
         </div>

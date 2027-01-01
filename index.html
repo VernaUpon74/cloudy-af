@@ -1457,16 +1457,16 @@
 
         <div class="view" id="view-controls" style="display:none">
           <div class="tab-group" id="controls">
-            <div class="tab-item active" data-view="controls-settings" data-lang="Controls.SettingsTab">
+            <div class="tab-item active" data-view="controls-settings" data-lang="Controls.SettingsTab" data-lang-title="Tooltips.ControlsSettingsTab">
               Settings
             </div>
-            <div class="tab-item" data-view="controls-multiclicks" data-lang="Controls.MultiClicksTab">
+            <div class="tab-item" data-view="controls-multiclicks" data-lang="Controls.MultiClicksTab" data-lang-title="Tooltips.ControlsMultiClicksTab">
               Multi Clicks
             </div>
-            <div class="tab-item" data-view="controls-shortcutsvw" data-lang="Controls.ShortcutsVWTab">
+            <div class="tab-item" data-view="controls-shortcutsvw" data-lang="Controls.ShortcutsVWTab" data-lang-title="Tooltips.ControlsShortcutsVWTab">
               Shortcuts VW
             </div>
-            <div class="tab-item" data-view="controls-shortcutstc" data-lang="Controls.ShortcutsTCTab">
+            <div class="tab-item" data-view="controls-shortcutstc" data-lang="Controls.ShortcutsTCTab" data-lang-title="Tooltips.ControlsShortcutsTCTab">
               Shortcuts TC
             </div>
           </div>
@@ -2404,7 +2404,7 @@
             <tr data-lang-title="Tooltips.PuffsCount">
               <td class="c1" data-lang="Stats.PuffsCountLabel">Puffs Count</td>
               <td class="c2">
-                <input class="fox-val" type="number" id="PuffsCount">
+                <input class="fox-val" type="number" id="PuffsCount" min="0" max="99999" step="1">
               </td>
               <td class="c3"></td>
               <td class="c4"></td>

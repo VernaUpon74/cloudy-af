@@ -1,6 +1,6 @@
 {
   "name": "cloudy-af",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Configuration Tool for Vape Battery Mods with Arcticfox Firmware.",
   "type": "module",
@@ -19,17 +19,16 @@
     "appimage": "npm run appimage:build"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.0.0",
-    "@tauri-apps/plugin-dialog": "^2.0.0",
-    "@tauri-apps/plugin-fs": "^2.0.0",
-    "@tauri-apps/plugin-os": "^2.0.0",
-    "highcharts": "^9.0.0",
-    "highcharts-draggable-points": "^2.0.5",
-    "jquery": "^3.7.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-os": "^2.4.0",
+    "highcharts": "^13.1.1",
+    "jquery": "^4.1.0",
     "photonkit": "^0.1.2"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
-    "vite": "^6.2.0"
+    "@tauri-apps/cli": "^2.13.1",
+    "vite": "^8.4.6"
   }
 }

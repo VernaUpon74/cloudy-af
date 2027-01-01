@@ -3,117 +3,118 @@
 <head>
     <meta charset="UTF-8">
     <title>ArcticFox - TFR Profile</title>
-    <style>
-        table {
-            padding: 12px;
-            width: 220px;
-        }
-        td {
-            padding: 0;
-            padding-bottom: 4px;
-        }
-
-    </style>
-
 </head>
 
 <body>
 <div class="window">
-
-    <header class="toolbar toolbar-header">
-        <h1 class="title" id="Product" data-lang="">TFR Profile</h1>
-    </header>
-
     <div class="window-content">
-        <div style="display: flex; width: 100%">
-            <div>
-                <table>
+        <div class="editor-split">
+            <div class="editor-table-pane">
+                <table class="tfr-table">
                     <tr>
-                        <td colspan="3" data-lang="TFRCurveEditor.NameLabel">Profile</td>
+                        <td colspan="2" data-lang="TFRCurveEditor.NameLabel">Profile</td>
                         <td class="t4">
                             <input id="Name" type="text" size="4" maxlength="4">
                         </td>
                     </tr>
-                    <tr><td colspan="4">&nbsp;</td></tr>
+                    <tr class="tfr-head-row">
+                        <td class="t1">°F</td>
+                        <td class="t3" data-lang="InfoLines.Resistance">Resistance</td>
+                        <td class="t4" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                    </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp0" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res0" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor0" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp1" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res1" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor1" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp2" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res2" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor2" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp3" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res3" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor3" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp4" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res4" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor4" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp5" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res5" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor5" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
                     <tr>
-                        <td class="t1">°F:</td>
                         <td class="t2">
                             <input type="number" class="temp" id="temp6" min="0" max="800" step="1">
                         </td>
-                        <td class="t3" data-lang="TFRCurveEditor.FactorLabel">Factor:</td>
+                        <td class="t3">
+                            <input type="number" class="resistance" id="res6" min="0" step="0.001" placeholder="Ω">
+                        </td>
                         <td class="t4">
                             <input type="number" class="factor" id="factor6" min="1" max="4" step="0.0001">
                         </td>
                     </tr>
-
-
                 </table>
+                <div class="tfr-calc-controls">
+                    <label class="tfr-extrap">
+                        <input type="checkbox" id="extrapolate800">
+                        <span data-lang="TFRCurveEditor.Extrapolate800">Extrapolate 800°F</span>
+                    </label>
+                    <div class="tfr-calc-buttons">
+                        <button id="calc-resistance" class="btn btn-default" data-lang="TFRCurveEditor.CalcButton">Calculate from Resistance</button>
+                        <button id="apply-factor" class="btn btn-default" data-lang="TFRCurveEditor.ApplyButton">Apply</button>
+                    </div>
+                </div>
             </div>
-            <div>
-                <div style="font-size: 12px; padding-left: 8px; padding-top: 4px;">TFR Curve:</div>
-                <div id="container" style="height: 270px; width: 320px; padding-top: 4px;"></div>
+            <div class="editor-chart-pane">
+                <div class="editor-chart-title" data-lang="TFRCurveEditor.ChartNameLabel">TFR Curve:</div>
+                <div id="container" class="editor-chart-container"></div>
             </div>
-
         </div>
     </div>
 

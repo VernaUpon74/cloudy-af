@@ -127,7 +127,7 @@ Every version build leaves all artifacts in `builds/`:
 When README/CHANGELOG/docs change for a release, bump the app version in the
 same commit. All of these move together:
 
-- `package.json`
+- `package.json` and the root `package-lock.json` (2 spots)
 - `sidecar/package.json` and `sidecar/package-lock.json` (2 spots)
 - `src-tauri/tauri.conf.json`
 - `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`

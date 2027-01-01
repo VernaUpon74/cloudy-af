@@ -436,11 +436,14 @@ if [ "$BUILD_TARGET" = "appimage" ]; then
             TOOLBOX_NAME="arcticfox-build"
         else
             # Exactly one non-host toolbox? Use it. Zero or many: host mode.
-            # NB: the NAME is column 2 of `toolbox list -c` (ID NAME CREATED
-            # STATUS IMAGE) — $NF is the image name, not the container name.
-            N=$(toolbox list -c 2>/dev/null | grep -c .)
+            # NB: `toolbox list -c` prints a header row ("CONTAINER ID  CONTAINER
+            # NAME  ..."), so counting AND the name column must skip it —
+            # counting the header made this detector miss a single container
+            # entirely (live-tested: exactly one toolbox -> host mode -> the
+            # deploy stage below died calling `toolbox run -c ''`).
+            N=$(toolbox list -c 2>/dev/null | tail -n +2 | grep -c .)
             if [ "$N" -eq 1 ]; then
-                TOOLBOX_NAME=$(toolbox list -c 2>/dev/null | awk 'NR==1{print $2}')
+                TOOLBOX_NAME=$(toolbox list -c 2>/dev/null | tail -n +2 | awk 'NR==1{print $2}')
             fi
         fi
     fi
@@ -623,8 +626,41 @@ EOFDESKTOP
         # libs, and WEBKIT_EXEC_PATH points WebKit at the bundled directory
         # (the library otherwise builds a relative ./../libexec path that
         # does not exist once extracted).
+        # Live-tested 2026-12-30 on a flatpak-centric host (no system
+        # webkit2gtk-4.1): APPDIR is NOT always exported by the launcher
+        # (desktop files, --appimage-extract-and-run) — without the fallback
+        # WEBKIT_EXEC_PATH becomes "/usr/libexec/..." and the app dies with
+        # "Failed to spawn child process ././/libexec/...". The helpers are
+        # copied verbatim (no linuxdeploy rpath), so without
+        # LD_LIBRARY_PATH they fail with "libwebkit2gtk-4.1.so.0: cannot
+        # open shared object file". cd into the AppDir so the RELATIVE
+        # Fedora WebKit paths (././/libexec, ././/lib64) resolve from any
+        # launch cwd.
         cat > "$APPDIR/apprun-hooks/zz-webkit-helpers.sh" << 'EOFWBK'
+# APPDIR is derived unconditionally from THIS file's BASH_SOURCE path using
+# pure parameter expansion — no $0, no realpath/dirname lookups (the gtk
+# plugin hook sources first and pre-sets APPDIR from a launcher-dependent
+# $0, and ${APPDIR:-...} guards kept that junk under
+# --appimage-extract-and-run).
+_DIR="${BASH_SOURCE[0]}"           # <AppDir>/apprun-hooks/zz-webkit-helpers.sh
+_DIR="${_DIR%/*}"                  # <AppDir>/apprun-hooks
+export APPDIR="${_DIR%/*}"         # <AppDir>
+# Honored by WebKit < 2.52 bundles; harmless otherwise.
 export WEBKIT_EXEC_PATH="${APPDIR}/usr/libexec/webkit2gtk-4.1"
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+cd "${APPDIR}"
+# WebKitGTK 2.52+ resolves the helper and injected-bundle directories ONLY
+# from strings byte-patched into libwebkit2gtk at build time (upstream
+# removed WEBKIT_EXEC_PATH). Create this launch's /tmp targets for the
+# patched constants:
+mkdir -p /tmp 2>/dev/null || true
+ln -sfn "${APPDIR}/usr/libexec/webkit2gtk-4.1" "/tmp/.cloudy-af-wk-helpers."
+ln -sfn "${APPDIR}/usr/lib64/webkit2gtk-4.1/injected-bundle" "/tmp/.cloudy-af-wk-injbundle............."
+# Same reasoning as the Lutris AppImage: WebKit's own bubblewrap sandbox
+# cannot reach FUSE-mounted AppDir filesystems, so the helpers would fail
+# right after spawn on bwrap-enabled hosts — and an AppImage is already an
+# unconfined user-space process.
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 EOFWBK
         chmod +x "$APPDIR/apprun-hooks/zz-webkit-helpers.sh"
 
@@ -636,22 +672,44 @@ EOFWBK
         ln -sfn usr/libexec "$APPDIR/libexec"
         ln -sfn usr/lib64   "$APPDIR/lib64"
         # Copy the injected-bundle .so into the expected lib64 subtree so
-        # the symlink above resolves to a real file at runtime.
-        for _ib_dir in /usr/lib64/webkit2gtk-4.1/injected-bundle \
-                       /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/injected-bundle; do
-            if [ -f "$_ib_dir/libwebkit2gtkinjectedbundle.so" ]; then
-                mkdir -p "$APPDIR/usr/lib64/webkit2gtk-4.1/injected-bundle"
-                cp -a "$_ib_dir/libwebkit2gtkinjectedbundle.so" \
-                      "$APPDIR/usr/lib64/webkit2gtk-4.1/injected-bundle/"
-                break
-            fi
-        done
-        unset _ib_dir
+        # the symlink above resolves to a real file at runtime. On a
+        # flatpak-centric host the .so exists only inside the build
+        # toolbox (the shipped 1.2.1 silently shipped WITHOUT the bundle:
+        # WebKit logged "Error loading the injected bundle" at launch),
+        # so source it from the toolbox exactly like the helpers above.
+        IB_DST="$APPDIR/usr/lib64/webkit2gtk-4.1/injected-bundle"
+        if [ -n "$TOOLBOX_NAME" ]; then
+            toolbox run -c "$TOOLBOX_NAME" sh -c "
+                set -e
+                mkdir -p '$IB_DST'
+                cp -a /usr/lib64/webkit2gtk-4.1/injected-bundle/. '$IB_DST/' 2>/dev/null || \
+                cp -a /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/injected-bundle/. '$IB_DST/'
+            "
+        else
+            for _ib_dir in /usr/lib64/webkit2gtk-4.1/injected-bundle \
+                           /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/injected-bundle; do
+                if [ -f "$_ib_dir/libwebkit2gtkinjectedbundle.so" ]; then
+                    mkdir -p "$IB_DST"
+                    cp -a "$_ib_dir/." "$IB_DST/"
+                    break
+                fi
+            done
+            unset _ib_dir
+        fi
+        if [ ! -f "$IB_DST/libwebkit2gtkinjectedbundle.so" ]; then
+            echo "WARNING: libwebkit2gtkinjectedbundle.so not found — WebKit degrades and warns at launch."
+        else
+            echo "Injected bundle bundled ✓"
+        fi
     fi
 
-    # PATH hook so the runtime finds the bundled node.
+    # PATH hook so the runtime finds the bundled node. Same unconditional
+    # BASH_SOURCE APPDIR derivation as the webkit hook (gtk-hook poisoning
+    # + $0 unreliability apply here too).
     cat > "$APPDIR/apprun-hooks/zz-cloudy-af.sh" << 'EOFHOOK'
-APPDIR="${APPDIR:-"$(dirname "$(realpath "$0")")"}"
+_DIR="${BASH_SOURCE[0]}"
+_DIR="${_DIR%/*}"
+APPDIR="${_DIR%/*}"
 export PATH="$APPDIR/usr/bin:$PATH"
 EOFHOOK
     chmod +x "$APPDIR/apprun-hooks/zz-cloudy-af.sh"
@@ -666,26 +724,123 @@ EOFHOOK
     # linuxdeploy aborts with "Could not find dependency:
     # libwebkit2gtk-4.1.so.0" (one of the bugs that broke AppImage builds).
     # Requires desktop-file-utils/gdk-pixbuf2/appstream inside the toolbox.
-    echo "Deploying dependencies + packing AppImage (in toolbox: $TOOLBOX_NAME)..."
-    toolbox run -c "$TOOLBOX_NAME" sh -c "
-        set -e
-        PATH='/usr/bin:$SQ/usr/bin:$HOME/.cache/tauri' LD_LIBRARY_PATH='$SQ/usr/lib' \
-        APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
-        '$SQ/usr/bin/linuxdeploy' --output appimage --plugin gtk \
+    # Host mode (no toolbox) runs the same command directly — previously the
+    # unconditional `toolbox run -c ""` made host mode permanently broken.
+    # Deploy ONLY (no --output appimage): the WebKit helper-path byte-patch
+    # below must run between dependency deployment and final packing
+    # (WebKitGTK 2.52+ resolves helper/injected-bundle paths exclusively from
+    # strings compiled into libwebkit2gtk — upstream removed the
+    # WEBKIT_EXEC_PATH override — so the packed .so must be patched in place,
+    # lutris-style, and the AppRun hooks point the patched /tmp paths at the
+    # AppDir at every launch).
+    echo "Deploying dependencies (in toolbox: ${TOOLBOX_NAME:-<host>})..."
+    if [ -n "$TOOLBOX_NAME" ]; then
+        toolbox run -c "$TOOLBOX_NAME" sh -c "
+            set -e
+            PATH='/usr/bin:$SQ/usr/bin:$HOME/.cache/tauri' LD_LIBRARY_PATH='$SQ/usr/lib' \
+            APPIMAGE_EXTRACT_AND_RUN=1 \
+            '$SQ/usr/bin/linuxdeploy' --plugin gtk \
+                --exclude-library 'libGL*' --exclude-library 'libEGL*' \
+                --exclude-library 'libGLES*' --exclude-library 'libgbm*' \
+                --exclude-library 'libdrm*' \
+                --appdir '$APPDIR' -e '$APPDIR/usr/bin/cloudy-af' \
+                --desktop-file='$APPDIR/Cloudy AF.desktop' \
+                --icon-file='$APPDIR/Cloudy AF.png' \
+                -d '$APPDIR/Cloudy AF.desktop' -i '$APPDIR/Cloudy AF.png'
+        "
+    else
+        PATH="/usr/bin:$SQ/usr/bin:$HOME/.cache/tauri" \
+        LD_LIBRARY_PATH="$SQ/usr/lib" \
+        APPIMAGE_EXTRACT_AND_RUN=1 \
+        "$SQ/usr/bin/linuxdeploy" --plugin gtk \
             --exclude-library 'libGL*' --exclude-library 'libEGL*' \
             --exclude-library 'libGLES*' --exclude-library 'libgbm*' \
             --exclude-library 'libdrm*' \
-            --appdir '$APPDIR' -e '$APPDIR/usr/bin/cloudy-af' \
-            --desktop-file='$APPDIR/Cloudy AF.desktop' \
-            --icon-file='$APPDIR/Cloudy AF.png' \
-            -d '$APPDIR/Cloudy AF.desktop' -i '$APPDIR/Cloudy AF.png'
-    "
+            --appdir "$APPDIR" -e "$APPDIR/usr/bin/cloudy-af" \
+            --desktop-file="$APPDIR/Cloudy AF.desktop" \
+            --icon-file="$APPDIR/Cloudy AF.png" \
+            -d "$APPDIR/Cloudy AF.desktop" -i "$APPDIR/Cloudy AF.png"
+    fi
+
+    # --- WebKitGTK helper-path byte-patch ----------------------------------
+    # libwebkit2gtk spawns WebKitNetworkProcess/WebKitWebProcess/WebKitGPUProcess
+    # from "/usr/libexec/webkit2gtk-4.1" and loads the injected bundle from
+    # "/usr/lib64/webkit2gtk-4.1/injected-bundle/" — both compiled in, and
+    # WebKitGTK 2.52+ IGNORES WEBKIT_EXEC_PATH. Patch both strings to same-
+    # length /tmp paths (technique proven by the Lutris AppImage, July 2026);
+    # the AppRun hook symlinks those /tmp names into this AppDir at launch.
+    # The build FAILS if the expected strings are absent or not fully
+    # replaceable — a later WebKitGTK layout change must not slip through
+    # silently and re-ship a broken artifact.
+    python3 - "$APPDIR" << 'EOFWKPM'
+import os, sys
+appdir = sys.argv[1]
+OLD_HELPERS = b"/usr/libexec/webkit2gtk-4.1"               # 27 bytes
+OLD_BUNDLE = b"/usr/lib64/webkit2gtk-4.1/injected-bundle/" # 42 bytes
+NEW_HELPERS = b"/tmp/.cloudy-af-wk-helpers."               # 27 (trailing dot is a legal dir char)
+NEW_BUNDLE = b"/tmp/.cloudy-af-wk-injbundle............./" # 42
+assert len(NEW_HELPERS) == len(OLD_HELPERS) == 27, "helpers path length changed"
+assert len(NEW_BUNDLE) == len(OLD_BUNDLE) == 42, "bundle path length changed"
+patched = []
+for root, _, files in os.walk(os.path.join(appdir, "usr")):
+    for f in files:
+        p = os.path.join(root, f)
+        try:
+            if os.path.getsize(p) < 1_000_000:
+                continue
+            with open(p, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            continue
+        ndata = data
+        for old, new in ((OLD_HELPERS, NEW_HELPERS), (OLD_BUNDLE, NEW_BUNDLE)):
+            total, standalone = ndata.count(old), ndata.count(old + b"\x00")
+            if total != standalone:
+                sys.exit(f"FATAL: {p}: embedded inside a longer path: {old!r}")
+            if standalone:
+                ndata = ndata.replace(old + b"\x00", new + b"\x00")
+        if ndata != data:
+            with open(p, "wb") as fh:
+                fh.write(ndata)
+            patched.append(os.path.relpath(p, appdir))
+wk = os.path.join(appdir, "usr/lib/libwebkit2gtk-4.1.so.0")
+data = open(wk, "rb").read()
+assert OLD_HELPERS not in data and OLD_BUNDLE not in data, "patch left old strings behind"
+assert NEW_HELPERS in data and NEW_BUNDLE in data, "patched strings missing"
+for rel in patched:
+    print(f"  patched: {rel}")
+print(f"WebKit helper paths byte-patched in {len(patched)} file(s)")
+EOFWKPM
+
+    # The WebKit helpers are separate executables: give each an $ORIGIN
+    # rpath so they find the bundled libs even if the spawning environment
+    # loses LD_LIBRARY_PATH (helpers live two levels under usr/).
+    for helper in "$APPDIR/usr/libexec/webkit2gtk-4.1"/*; do
+        "$SQ/usr/bin/patchelf" --set-rpath '$ORIGIN/../../lib' "$helper" 2>/dev/null || true
+    done
+
+    # Pack (appimagetool ships inside the cached linuxdeploy AppImage).
+    echo "Packing AppImage (in toolbox: ${TOOLBOX_NAME:-<host>})..."
+    if [ -n "$TOOLBOX_NAME" ]; then
+        toolbox run -c "$TOOLBOX_NAME" sh -c "
+            set -e
+            cd '$WORK_DIR'
+            APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
+            '$SQ/plugins/linuxdeploy-plugin-appimage/usr/bin/appimagetool' '$APPDIR'
+        "
+    else
+        ( cd "$WORK_DIR" && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 \
+          "$SQ/plugins/linuxdeploy-plugin-appimage/usr/bin/appimagetool" "$APPDIR" )
+    fi
 
     # Remove the work dir on any exit (a failed deploy otherwise leaves a
     # ~200 MB AppDir under $HOME).
     trap 'rm -rf "$WORK_DIR"' EXIT
 
-    APPIMAGE_NAME="Cloudy AF_${VERSION}_amd64.AppImage"
+    # Underscored, spaceless name — the README documents this exact asset
+    # name, and both GitHub release assets use it (dots or underscore).
+    # A literal space breaks the type-2 runtime's extract-and-run re-exec.
+    APPIMAGE_NAME="Cloudy_AF-${VERSION}-x86_64.AppImage"
     # appimagetool (invoked by the linuxdeploy appimage plugin) writes the
     # output relative to its own working directory — which is NOT necessarily
     # $WORK_DIR (observed: the repo root). Search everywhere it can land, and
@@ -720,6 +875,16 @@ elif [ "$BUILD_TARGET" = "flatpak" ]; then
         exit 1
     fi
 
+    # The manifest packages the pre-built host binary — fail loudly if a
+    # previous run (or the AppImage flow's target-dir cleanup) removed it.
+    if [ ! -f "$MAIN_REPO_DIR/src-tauri/target/release/cloudy-af" ]; then
+        echo "ERROR: Tauri binary not found at src-tauri/target/release/cloudy-af."
+        echo "Build it first: './build.sh appimage' (its Docker stage produces the"
+        echo "binary and keeps it), or the docker cargo recipe in BUILDING.md —"
+        echo "then re-run './build.sh flatpak'."
+        exit 1
+    fi
+
     echo "Step 1/2: Cleaning flatpak builder cache..."
     rm -rf build-dir .flatpak-builder
 
@@ -743,13 +908,16 @@ echo "================================================"
 echo "BUILD COMPLETE!"
 echo "================================================"
 if [ "$BUILD_TARGET" = "appimage" ]; then
+    # The AppImage is x86_64 (= amd64); deb/rpm-style name variants are not
+    # produced by this script. Keep this listing in sync with the actual
+    # artifact name written by the pack stage above.
     echo "Files created:"
-    echo "  - $BUILD_DIR/Cloudy AF_${VERSION}_amd64.AppImage"
+    echo "  - $BUILD_DIR/Cloudy_AF-${VERSION}-x86_64.AppImage"
     echo "================================================"
-    
+
     # Verify file exists
-    if [ -f "$BUILD_DIR/Cloudy AF_${VERSION}_amd64.AppImage" ]; then
-        echo "✓ Verification: AppImage exists and is $(du -h "$BUILD_DIR/Cloudy AF_${VERSION}_amd64.AppImage" | cut -f1)"
+    if [ -f "$BUILD_DIR/Cloudy_AF-${VERSION}-x86_64.AppImage" ]; then
+        echo "✓ Verification: AppImage exists and is $(du -h "$BUILD_DIR/Cloudy_AF-${VERSION}-x86_64.AppImage" | cut -f1)"
     fi
 elif [ "$BUILD_TARGET" = "flatpak" ]; then
     echo "Files created:"
@@ -772,8 +940,24 @@ echo "Build script completed successfully!"
 # package has been produced).  Keeps ~2.5 G from lingering after every build.
 if [ "$DOCKER_BUILD" = "1" ]; then
     docker rmi cloudy-af-build 2>/dev/null || true
+    # Keep the release binary itself: the Flatpak manifest packages the
+    # pre-built host binary (src-tauri/target/release/cloudy-af), and
+    # deleting the whole target dir here used to break every subsequent
+    # './build.sh flatpak' with a confusing "Command 'cloudy-af' not found"
+    # (the manifest's install then failed silently).
+    CLOUDY_BIN="$MAIN_REPO_DIR/src-tauri/target/release/cloudy-af"
+    CLOUDY_BIN_KEEP=""
+    if [ -f "$CLOUDY_BIN" ]; then
+        CLOUDY_BIN_KEEP=$(mktemp -d "$HOME/.cloudy-af-bin.XXXXXX")
+        cp "$CLOUDY_BIN" "$CLOUDY_BIN_KEEP/cloudy-af"
+    fi
     rm -rf "$MAIN_REPO_DIR/src-tauri/target"
-    echo "Cleaned Docker image + cargo target"
+    if [ -n "$CLOUDY_BIN_KEEP" ]; then
+        mkdir -p "$MAIN_REPO_DIR/src-tauri/target/release"
+        cp "$CLOUDY_BIN_KEEP/cloudy-af" "$CLOUDY_BIN"
+        rm -rf "$CLOUDY_BIN_KEEP"
+    fi
+    echo "Cleaned Docker image + cargo target (kept release binary)"
 fi
 # Flatpak build artifacts
 rm -rf "$MAIN_REPO_DIR/build-dir" "$MAIN_REPO_DIR/.flatpak-builder" "$MAIN_REPO_DIR/repo"
@@ -786,11 +970,17 @@ echo "================================================"
 echo "To allow non-root USB access for Arctic Fox / Nuvoton / STM devices,"
 echo "copy and paste the following command into your terminal:"
 echo ""
-echo "  sudo tee /etc/udev/rules.d/99-cloudy-af.rules > /dev/null <<'UDEV'"
-echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5020", MODE="0666", GROUP="plugdev"'
-echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="5750", MODE="0666", GROUP="plugdev"'
-echo "UDEV"
+echo "  sudo tee /etc/udev/rules.d/50-cloudy-af.rules > /dev/null <<'EOF'"
+echo '# Cloudy AF — ALL known ArcticFox devices (Nuvoton line 0416:5020, STM32 line 0483:5750)'
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", TAG+="uaccess", MODE="0660"'
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5750", TAG+="uaccess", MODE="0660"'
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0416", ATTR{idProduct}=="5020", TAG+="uaccess", MODE="0660"'
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="5750", TAG+="uaccess", MODE="0660"'
+echo "EOF"
 echo "  sudo udevadm control --reload-rules && sudo udevadm trigger"
 echo ""
-echo "Then re-plug the device."
+echo "(Identical to flatpak/50-cloudy-af.rules in the repo; uaccess grants the"
+echo "active seat user access, no plugdev group needed.)"
+echo ""
+echo "udevadm trigger re-applies the rule to an already-attached device; re-plug it anyway if the app does not detect it."
 echo ""
