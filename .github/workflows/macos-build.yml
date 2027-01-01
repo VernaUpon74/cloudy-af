@@ -1,8 +1,8 @@
 name: macOS build
 
-# Hybrid route (see docs/macos-ci.md): manual dispatch only. No push/PR
-# triggers — the Linux flatpak pipeline is the primary build; this exists
-# solely to produce an arm64 .dmg on demand.
+# Hybrid route (see the README's macOS section): manual dispatch only. No
+# push/PR triggers — the Linux flatpak pipeline is the primary build; this
+# exists solely to produce an arm64 .dmg on demand.
 on:
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   dmg:
     runs-on: macos-14
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
